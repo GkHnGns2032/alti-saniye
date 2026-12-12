@@ -5,11 +5,11 @@
  * dağıtılır. Kurulum: apps-script/KURULUM.md
  *
  * E-tablo sekmeleri (ilk satır başlık):
- *   Ödevler   kod · test_slug · baslangic · bitis · sinif · not
+ *   Ödevler   kod · test_slug · baslangic · bitis · sinif · not · sure (soru başına saniye; boş = 12)
  *   Sonuçlar  sunucu_zamani · kod · test_slug · numara · ad_soyad · dogru · yanlis · bos · puan ·
  *             durum · deneme_no · cevaplar · istemci_sure_ms · gonderim_id · sinif_sube
  *
- * GET  ?odev=KOD  → {gecerli, test_slug, baslangic, bitis, acik, simdi}
+ * GET  ?odev=KOD  → {gecerli, test_slug, baslangic, bitis, acik, simdi, sure}
  *                   (bilinmeyen kod: {gecerli:false}; parametresiz: sağlık yanıtı)
  * POST (gövde text/plain, içerik JSON) → Sonuçlar'a bir satır yazar.
  *   - Süre SUNUCU saatiyle denetlenir: pencere içi "zamanında", dışı "süre dışı" (yine kaydedilir).
@@ -45,7 +45,10 @@
 const CEVAP_GIZLE = true;
 const ODEVLER = 'Ödevler';
 const SONUCLAR = 'Sonuçlar';
-const ODEV_BASLIK = ['kod', 'test_slug', 'baslangic', 'bitis', 'sinif', 'not'];
+const ODEV_BASLIK = ['kod', 'test_slug', 'baslangic', 'bitis', 'sinif', 'not', 'sure'];
+const SURELER = [8, 12, 16, 20, 25]; // öğretmenin seçebildiği soru süreleri (sn)
+/** Ödev satırındaki süre hücresi: tanınan değer değilse (boş, eski satır, elle yazım hatası) 12 sn. */
+function sureOku_(v) { const n = Number(v); return SURELER.indexOf(n) >= 0 ? n : 12; }
 const SONUC_BASLIK = ['sunucu_zamani', 'kod', 'test_slug', 'numara', 'ad_soyad', 'dogru', 'yanlis', 'bos',
   'puan', 'durum', 'deneme_no', 'cevaplar', 'istemci_sure_ms', 'gonderim_id', 'sinif_sube',
   'sure_sunucu_ms', 'puan_kaynagi', 'isaretler', 'yazilan_ad'];
@@ -88,7 +91,8 @@ function doGet(e) {
       baslangic: iso_(odev.baslangic),
       bitis: iso_(odev.bitis),
       acik: pencereIcinde_(odev, simdi),
-      simdi: simdi.toISOString()
+      simdi: simdi.toISOString(),
+      sure: odev.sure
     };
     const ozel = odev.test_slug.indexOf('ozel-') === 0 ? ozelTest_(odev.test_slug) : null;
     if (ozel) { yanit.test = CEVAP_GIZLE ? gizliTest_(ozel) : ozel; if (CEVAP_GIZLE) yanit.gizli = true; }
@@ -369,7 +373,7 @@ function odevSonuclari_(kodGirdisi) {
     if (normKod_(satirlar[i][0]) === kod && kod) {
       let bit = null;
       try { bit = zaman_(satirlar[i][3], true); } catch (err) { /* tarihsiz */ }
-      odev = {kod: String(satirlar[i][0]).trim(), test_slug: String(satirlar[i][1]).trim(), sinif: String(satirlar[i][4]).trim(), bitis: iso_(bit)};
+      odev = {kod: String(satirlar[i][0]).trim(), test_slug: String(satirlar[i][1]).trim(), sinif: String(satirlar[i][4]).trim(), bitis: iso_(bit), sure: sureOku_(satirlar[i][6])};
     }
   }
   if (!odev) return {ok: false, hata: 'yok', kalici: true};
@@ -619,7 +623,7 @@ function odevListesi_() {
     let bas = null, bit = null;
     try { bas = zaman_(s[2], false); bit = zaman_(s[3], true); } catch (err) { /* tarihi bozuk satır: tarihsiz göster */ }
     liste.push({kod: String(s[0]).trim(), test_slug: String(s[1]).trim(), baslangic: iso_(bas), bitis: iso_(bit),
-      sinif: String(s[4]).trim(), katilan: Object.keys(kisiler[kod] || {}).length});
+      sinif: String(s[4]).trim(), sure: sureOku_(s[6]), katilan: Object.keys(kisiler[kod] || {}).length});
   }
   return liste;
 }
@@ -633,6 +637,8 @@ function odevEkle_(b, simdi) {
   let bitis;
   try { bitis = zaman_(b.bitis, true); } catch (err) { return {ok: false, hata: 'gecersiz', kalici: true}; }
   if (bitis.getTime() <= simdi.getTime()) return {ok: false, hata: 'gecmis_tarih', kalici: true};
+  if (b.sure != null && SURELER.indexOf(b.sure) < 0) return {ok: false, hata: 'gecersiz', kalici: true};
+  const sure = b.sure == null ? 12 : b.sure;
   const sinif = sinifMetni_(b.sinif);
   const sh = sayfa_(ODEVLER, ODEV_BASLIK);
   const var_ = {};
@@ -641,9 +647,9 @@ function odevEkle_(b, simdi) {
   do { kod = kodUret_(); } while (var_[kod]);
   const r = sh.getLastRow() + 1;
   sh.getRange(r, 1).setNumberFormat('@');
-  sh.getRange(r, 1, 1, ODEV_BASLIK.length).setValues([[kod, b.test_slug, '', bitis, metin_(sinif), 'öğretmen paneli']]);
+  sh.getRange(r, 1, 1, ODEV_BASLIK.length).setValues([[kod, b.test_slug, '', bitis, metin_(sinif), 'öğretmen paneli', sure]]);
   SpreadsheetApp.flush();
-  return {ok: true, kod: kod, test_slug: b.test_slug, bitis: iso_(bitis), sinif: sinif};
+  return {ok: true, kod: kod, test_slug: b.test_slug, bitis: iso_(bitis), sinif: sinif, sure: sure};
 }
 
 function kodUret_() {
@@ -1007,7 +1013,7 @@ function odevBul_(anahtar) {
   for (let i = 1; i < satirlar.length; i++) {
     const s = satirlar[i];
     if (normKod_(s[0]) !== anahtar) continue;
-    const odev = {anahtar: anahtar, kod: String(s[0]).trim(), test_slug: String(s[1]).trim(), sinif: String(s[4] == null ? '' : s[4]).trim()};
+    const odev = {anahtar: anahtar, kod: String(s[0]).trim(), test_slug: String(s[1]).trim(), sinif: String(s[4] == null ? '' : s[4]).trim(), sure: sureOku_(s[6])};
     try {
       odev.baslangic = zaman_(s[2], false);
       odev.bitis = zaman_(s[3], true);

@@ -268,10 +268,12 @@ class SahteUcNokta:
         o = self.odevler.get(q['odev'][0].strip().upper())
         if not o:
             return {'gecerli': False}
-        slug, bas, bit, _ = o
+        slug, bas, bit, sec = o
         simdi = time.time()
         yanit = {'gecerli': True, 'test_slug': slug, 'baslangic': iso(bas), 'bitis': iso(bit),
                  'acik': bas <= simdi <= bit, 'simdi': iso(simdi)}
+        if not self.eski_sunucu:
+            yanit['sure'] = (sec or {}).get('sure', 12)
         if slug in self.testler:
             t = self.testler[slug]
             if self.gizli and not self.eski_sunucu:  # Kod.gs gizliTest_
@@ -364,7 +366,7 @@ class SahteUcNokta:
             for kod, (slug, bas, bit, sec) in reversed(list(self.odevler.items())):
                 katilan = len({kisi(r) for r in self.satirlar if r['kod'] == kod})
                 liste.append({'kod': kod, 'test_slug': slug, 'baslangic': iso(bas), 'bitis': iso(bit),
-                              'sinif': sec.get('sinif', ''), 'katilan': katilan})
+                              'sinif': sec.get('sinif', ''), 'sure': sec.get('sure', 12), 'katilan': katilan})
             testler, gorulen = [], set()
             for k, t in reversed(list(self.testler.items())):  # Kod.gs gibi: aynı hazır testin yalnız en yeni onayı
                 if t.get('kaynak') and not t.get('oto'):  # Kod.gs testListesi_: korumalı kopyalar (oto) ayıklanmaz
@@ -487,8 +489,11 @@ class SahteUcNokta:
             if bit <= time.time():
                 return {'ok': False, 'hata': 'gecmis_tarih', 'kalici': True}
             kod = 'P' + str(len(self.odevler)).zfill(5)
-            self.odevler[kod] = (g['test_slug'], time.time() - 60, bit, {'sinif': g.get('sinif', '')})
-            return {'ok': True, 'kod': kod, 'test_slug': g['test_slug'], 'bitis': iso(bit), 'sinif': g.get('sinif', '')}
+            sure = g.get('sure', 12)
+            if sure not in (8, 12, 16, 20, 25):
+                return {'ok': False, 'hata': 'gecersiz', 'kalici': True}
+            self.odevler[kod] = (g['test_slug'], time.time() - 60, bit, {'sinif': g.get('sinif', ''), 'sure': sure})
+            return {'ok': True, 'kod': kod, 'test_slug': g['test_slug'], 'bitis': iso(bit), 'sinif': g.get('sinif', ''), 'sure': sure}
         if g['islem'] == 'siralama':
             ilk = {}
             for r in self.satirlar:
@@ -1888,6 +1893,44 @@ def panel_korumali_kopya(o):
         s.kapat()
 
 
+def panel_sure(o):
+    """Öğretmen soru süresini seçer: odev_ekle gövdesinde gider, mesajda yazar, öğrenci ödevi o süreyle açar."""
+    from urllib.parse import unquote
+    o.uc.sifirla()
+    s = o.sayfa()
+    page = s.page
+    try:
+        page.goto(f'{o.taban}/index.html?panel#{PANEL_ANAHTAR}')
+        expect(page.locator('#p-odev-ACIK1')).to_be_visible()
+        expect(page.locator('#p-sure')).to_have_value('12')
+        page.select_option('#p-test', 'ingilizce-8-friendship')
+        page.fill('#p-gun', time.strftime('%Y-%m-%d', time.localtime(time.time() + 5 * GUN)))
+        page.select_option('#p-sure', '20')
+        page.click('#p-olustur')
+        expect(page.locator('#p-sonuc')).to_be_visible()
+        eşit(panel_istekleri(o, 'odev_ekle')[0]['sure'], 20, 'odev_ekle süresi')
+        mesaj = unquote(page.get_attribute('#p-wa', 'href').split('text=', 1)[1])
+        if 'her soruda 20 saniye' not in mesaj:
+            raise AssertionError(f'mesajda 20 saniye yok: {mesaj!r}')
+        kod = next(k for k in o.uc.odevler if k.startswith('P'))
+        expect(page.locator(f'#p-odev-{kod} .p-bilgi')).to_contain_text('20 sn')
+        o.bitir(s)
+    finally:
+        s.kapat()
+    s = o.sayfa()
+    page = s.page
+    try:
+        page.goto(f'{o.taban}/index.html')
+        page.evaluate("localStorage.setItem('alti-saniye:settings', JSON.stringify({sure: 8}))")  # sınıfta seçilen süre ödevi ezmez
+        o.ac(page, kod, '#ingilizce-8-friendship')
+        expect(page.locator('#odev-lead')).to_contain_text('20 saniye')
+        expect(page.locator('#sure-field')).to_be_hidden()
+        o.bitir(s)
+        return f'p-sure 20 → odev_ekle(sure=20) · mesajda 20 saniye · öğrenci ödevi 20 sn ile açar ({kod})'
+    finally:
+        s.kapat()
+
+
 def panel_kopya_basarisiz(o):
     """Korumalı kopya kaydedilemezse ödev hazır slug'la yine oluşur, öğretmen uyarılır."""
     o.uc.sifirla()
@@ -1999,6 +2042,7 @@ def main():
         kos('panel  sözlü notları', panel_sozlu, o)
         kos('panel  denemeyi geçersiz say', panel_gecersiz_say, o)
         kos('panel  hazır test → korumalı kopya', panel_korumali_kopya, o)
+        kos('panel  soru süresi → ödev', panel_sure, o)
         kos('panel  korumalı kopya başarısız', panel_kopya_basarisiz, o)
         kos('panel  puan/liste uyarıları', panel_uyarilar, o)
         browser.close()
