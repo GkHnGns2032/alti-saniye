@@ -14,7 +14,7 @@ concurrency:
 
 jobs:
   kontrol:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04 # Playwright 1.56 ubuntu26.04'ü desteklemiyor (12 Ara 2026: ubuntu-latest 26.04'e geçti, kurulum düştü)
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
