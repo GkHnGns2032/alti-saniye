@@ -284,7 +284,7 @@ const VAKALAR = [
   ['kurulum() iki sekmeyi başlıklarıyla açar', () => {
     const o = ortam();
     o.ctx.kurulum();
-    return o.sayfalar['Ödevler'].v[0].join() === 'kod,test_slug,baslangic,bitis,sinif,not' &&
+    return o.sayfalar['Ödevler'].v[0].join() === 'kod,test_slug,baslangic,bitis,sinif,not,sure' &&
       o.sayfalar['Sonuçlar'].v[0].length === 19;
   }],
   ['eski Sonuçlar sekmesine (13 sütun) gonderim_id başlığı eklenir', () => {
@@ -539,6 +539,23 @@ VAKALAR.push(
       o.panel('odev_ekle', {test_slug: '../x', bitis: gelecek()})];
     return r[0].hata === 'gecmis_tarih' && r[1].hata === 'gecersiz' && r[2].hata === 'gecersiz' &&
       o.sayfalar['Ödevler'].v.length === once;
+  }],
+  ['panel: odev_ekle soru süresi → Ödevler\'e yazılır, GET ve odevler listesi aynı süreyi verir; eski satır 12', () => {
+    const o = panelOrtami();
+    const r = o.panel('odev_ekle', {test_slug: 'ingilizce-8', bitis: gelecek(), sure: 20});
+    const v = o.sayfalar['Ödevler'].v, son = v[v.length - 1];
+    const varsayilan = o.panel('odev_ekle', {test_slug: 'ingilizce-8', bitis: gelecek()});
+    const liste = o.panel('odevler').odevler;
+    return r.ok && r.sure === 20 && son[6] === 20 && o.get({odev: r.kod}).sure === 20 &&
+      liste.find(x => x.kod === r.kod).sure === 20 &&
+      varsayilan.sure === 12 && o.get({odev: varsayilan.kod}).sure === 12 &&
+      o.get({odev: 'ACIK1'}).sure === 12 && liste.find(x => x.kod === 'ACIK1').sure === 12;
+  }],
+  ['panel: odev_ekle listede olmayan süre (10, "20", 0) → reddedilir, satır eklenmez', () => {
+    const o = panelOrtami();
+    const once = o.sayfalar['Ödevler'].v.length;
+    const r = [10, '20', 0].map(s => o.panel('odev_ekle', {test_slug: 'ingilizce-8', bitis: gelecek(), sure: s}));
+    return r.every(x => x.ok === false && x.hata === 'gecersiz') && o.sayfalar['Ödevler'].v.length === once;
   }],
   ['panel: art arda eklenen ödevlerin kodları farklı', () => {
     const o = panelOrtami();

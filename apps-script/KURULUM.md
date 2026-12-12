@@ -28,10 +28,10 @@ Bu rehberin sonunda şunlar olacak: öğrencilere WhatsApp'tan bir link gönderi
 
 İki sekme gerekiyor. **3. adımda bunları kod kendisi açacak**, şimdilik bir şey yapmana gerek yok. Elle açmak istersen adları ve ilk satırları şöyle olmalı (sekme adları birebir aynı, Türkçe harfleriyle):
 
-**Ödevler** sekmesi, ilk satır (A1'den F1'e):
+**Ödevler** sekmesi, ilk satır (A1'den G1'e):
 
-| kod | test_slug | baslangic | bitis | sinif | not |
-|---|---|---|---|---|---|
+| kod | test_slug | baslangic | bitis | sinif | not | sure |
+|---|---|---|---|---|---|---|
 
 **Sonuçlar** sekmesi, ilk satır (A1'den O1'e):
 
@@ -296,6 +296,8 @@ Kararlar e-tablonun **Kararlar** sekmesine kaydedilir (sekme kendiliğinden aç�
 
 `Kod.gs`'in yeni bir sürümü çıkarsa kodu yine yapıştır ve kaydet. Ardından **kurulum**'u bir kez **Çalıştır** (zamanlayıcı yeni kodla kurulsun). Yalnızca sıralama bölümü değiştiyse bu kadarı yeter (ödev güvenliği sürümünde yeni sürüm dağıtmak şart, yukarıdaki kutuya bak). Aşağıdaki yeniden dağıtım yalnızca öğrencilerin kullandığı ödev tarafı değiştiğinde gerekir. Sonra **Dağıt > Dağıtımları yönet**'e gir, ✏️ simgesine bas, **Sürüm: Yeni sürüm** seç ve **Dağıt**'a bas. Bu yolla adres **aynı kalır**. "Yeni dağıtım" yaparsan adres değişir ve 5. adımı tekrarlaman gerekir.
 
+**Soru süresi sürümü (öğrenci tarafı değişti):** Kod.gs'i yapıştır, kaydet, **kurulum**'u Çalıştır, sonra **Dağıtımları yönet > ✏️ > Yeni sürüm > Dağıt**. Önce sayfa, sonra Kod.gs güncellenebilir: Kod.gs eskiyken panelde 12 dışında bir süre seçilirse ödev 12 saniyeyle oluşur ve panel bunu uyarıyla söyler. Ödevler sekmesine `sure` başlığı kendiliğinden eklenir; eski ödevler 12 saniyede kalır.
+
 **Şube şube sıralama sürümü (yalnız sıralama bölümü değişti):** Kod.gs'i yeniden yapıştır, kaydet ve **kurulum**'u Çalıştır; yeni dağıtım gerekmez. Yapıştırmazsan "Sıralama <KOD>" sekmesi ve menü penceresi eski, şubeleri karışık metni üretmeye devam eder (bir sınıfın grubuna başka sınıfın isimleri gidebilir). Yeni sürümde çok şubeli ödevde her şubenin metni ayrı bloktadır ve menüde ayrı kutuda, ayrı Kopyala düğmesiyle gelir.
 
 ## Sorun giderme
@@ -314,7 +316,7 @@ Kodu değiştirdin ama etkisi yoksa: yeni sürüm olarak dağıtmayı unutmuş o
 ## Bilmen gerekenler (sınırlar)
 
 - **Süre ve kayıt Google tarafında denetlenir.** Öğrencinin telefonundaki sayaç ve saat değiştirilebilir. Bu yüzden "zamanında / süre dışı" kararını sonucun Google'a **ulaştığı an** verir. İnterneti olmayan bir öğrenci testi süre içinde bitirip sonucu süre bittikten sonra gönderirse "süre dışı" görünür; `istemci_sure_ms` ve `sunucu_zamani` sütunlarına bakıp sen karar verirsin.
-- 12 saniyelik soru sayacı öğrencinin cihazında çalışır. Ödevde durdur düğmesi yoktur ve sekme değiştirmek süreyi durdurmaz; yine de teknik bilgisi olan biri bu sayacı atlatabilir. Bu bir alıştırma aracıdır, sınav güvenliği sağlamaz.
+- Soru sayacı (öğretmenin ödevde seçtiği süre: 8 · 12 · 16 · 20 · 25 sn; `sure` sütunu boşsa 12) öğrencinin cihazında çalışır. Ödevde durdur düğmesi yoktur ve sekme değiştirmek süreyi durdurmaz; yine de teknik bilgisi olan biri bu sayacı atlatabilir. Bu bir alıştırma aracıdır, sınav güvenliği sağlamaz.
 - **Puanı sunucu hesaplar.** Öğrenci sayfa üzerinden puanını değiştiremez; Google, işaretlenen şıklardan puanı kendisi bulur. Bilinmeyen kodlu gönderimler reddedilir ve kaydedilmez; yine de kodu tahmin edilmesi zor seç.
 - **Sınıf listesi yüklü şubede** numara listede olmalı ve ad eşleşmeli (Ayşe / Ayse, büyük-küçük harf, baştaki 0 fark etmez). Sıralamada ve tabloda **listedeki ad** görünür, öğrencinin yazdığı değil. Ödev yalnız kendisine verilen şubelerden sonuç kabul eder.
 - **Doğru cevabı öğrenci ancak bitirince görür.** Kendi testlerinde ve hazır testten oluşturduğun ödevlerde (panel arka planda korumalı bir kopya çıkarır) doğru şık soru sırasında yanmaz; cevaplar gönderimden sonra açılır. Koruma en güçlü **kendi testlerinde**dir; hazır testin sınırı aşağıda.

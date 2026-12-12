@@ -146,6 +146,9 @@ button{cursor:pointer;touch-action:manipulation}
 .seg label+label span{border-left:1.5px solid var(--line)}
 .seg input:checked+span{background:var(--ink);color:var(--paper)}
 .seg input:focus-visible+span{outline:3px solid var(--form);outline-offset:-3px}
+.seg.sure{display:flex;width:100%}
+.seg.sure label{flex:1}
+.seg.sure span{min-width:0;padding:0 4px}
 .switches{display:flex;flex-wrap:wrap;gap:8px}
 .sw{position:relative}
 .sw input{position:absolute;opacity:0;pointer-events:none}
@@ -402,7 +405,7 @@ details.pcard[open]>summary::after{content:"−"}
   <section class="pick" id="pick" hidden aria-labelledby="pick-title">
    <div class="intro-top"><span class="eyebrow">Test seç</span><button class="icon-btn fs-btn" type="button" aria-label="Tam ekran"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg></button></div>
    <div class="hero"><div class="ring idle" aria-hidden="true"><svg viewBox="0 0 44 44"><circle class="track" cx="22" cy="22" r="18" pathLength="100"/><circle class="bar" cx="22" cy="22" r="18" pathLength="100"/></svg><span class="digit">6</span></div><h1 id="pick-title">Altı<span>saniye</span></h1></div>
-   <p class="lead">Bir test seç. Her soruda <b>12 saniye</b> var, süre dolunca doğru şık yanar.</p>
+   <p class="lead">Bir test seç. Her soruda <b id="pick-sn">12 saniye</b> var, süre dolunca doğru şık yanar.</p>
    <ol class="tests" id="tests" aria-label="Testler"></ol>
   </section>
 
@@ -430,6 +433,7 @@ details.pcard[open]>summary::after{content:"−"}
      <h2>Yeni ödev</h2>
      <label class="inp" for="p-test"><span>Test</span><select id="p-test"></select></label>
      <label class="inp" for="p-gun"><span>Son teslim günü (o gün 23:59'a kadar açık)</span><input type="date" id="p-gun"></label>
+     <label class="inp" for="p-sure"><span>Soru süresi</span><select id="p-sure"><option value="8">8 saniye</option><option value="12" selected>12 saniye</option><option value="16">16 saniye</option><option value="20">20 saniye</option><option value="25">25 saniye</option></select></label>
      <label class="inp" for="p-sinif"><span>Şube (isteğe bağlı, birden çok olabilir)</span><input id="p-sinif" maxlength="60" placeholder="8-A, 8-B" autocomplete="off"></label>
      <div class="p-subeler" id="p-subeler" hidden></div>
      <p class="who-err" id="p-err" role="alert"></p>
@@ -540,6 +544,16 @@ details.pcard[open]>summary::after{content:"−"}
      <label class="opt" for="mode-watch"><input type="radio" name="mode" id="mode-watch" value="watch"><span class="face"><span class="bub" aria-hidden="true">B</span><span><strong>Sunum</strong><small>Tahtaya yansıt, cevaplar kendiliğinden yanar.</small></span></span></label>
     </div>
    </fieldset>
+   <fieldset class="field" id="sure-field">
+    <legend>Soru süresi</legend>
+    <div class="seg sure" role="radiogroup">
+     <label for="sure-8"><input type="radio" name="sure" id="sure-8" value="8"><span>8 sn</span></label>
+     <label for="sure-12"><input type="radio" name="sure" id="sure-12" value="12" checked><span>12 sn</span></label>
+     <label for="sure-16"><input type="radio" name="sure" id="sure-16" value="16"><span>16 sn</span></label>
+     <label for="sure-20"><input type="radio" name="sure" id="sure-20" value="20"><span>20 sn</span></label>
+     <label for="sure-25"><input type="radio" name="sure" id="sure-25" value="25"><span>25 sn</span></label>
+    </div>
+   </fieldset>
    <div class="row2">
     <fieldset class="field">
      <legend>Sonraki soruya geçiş</legend>
@@ -596,10 +610,12 @@ details.pcard[open]>summary::after{content:"−"}
 const QUIZZES = /*QUIZ*/;
 const AYAR = /*AYAR*/;
 let QUIZ = QUIZZES[0], Q = QUIZ.questions, lgs = QUIZ.scoring === 'lgs';
-const ASK_MS = 12000, SN = ASK_MS / 1000, L = ['A','B','C','D']; // soru başına süre (12 sn)
+const SURELER = [8, 12, 16, 20, 25], L = ['A','B','C','D'];
+let ASK_MS = 12000, SN = 12; // soru başına süre: sınıfta seçilir (varsayılan 12 sn), ödevde hep 12
+function setSure(s){ SN = s; ASK_MS = s * 1000; }
 const $ = id => document.getElementById(id);
 const app = $('app');
-const S = {mode:'play', gap:1.5, shuffle:false, sound:true, vibe:true};
+const S = {mode:'play', gap:1.5, sure:12, shuffle:false, sound:true, vibe:true};
 const store = {
  get(k){ try { return JSON.parse(localStorage.getItem('alti-saniye:'+k)); } catch { return null; } },
  set(k,v){ try { localStorage.setItem('alti-saniye:'+k, JSON.stringify(v)); } catch {} }
@@ -607,9 +623,11 @@ const store = {
 Object.assign(S, store.get('settings') || {});
 if (!['play','watch'].includes(S.mode)) S.mode = 'play';
 if (![1,1.5,2].includes(S.gap)) S.gap = 1.5;
+if (!SURELER.includes(S.sure)) S.sure = 12;
 // Ödev modu yalnız ?odev=KOD ile açılır; parametre yoksa ODEV null kalır ve hiçbir ödev kodu çalışmaz.
-const ODEV = (() => { try { const k = new URLSearchParams(location.search).get('odev'); return k === null ? null : {kod: k.trim(), mod: S.mode}; } catch { return null; } })();
+const ODEV = (() => { try { const k = new URLSearchParams(location.search).get('odev'); return k === null ? null : {kod: k.trim(), mod: S.mode, sure: S.sure}; } catch { return null; } })();
 // Öğretmen paneli yalnız ?panel ile açılır; anahtar linkin # kısmındadır (sunucuya/loglara gitmez).
+setSure(ODEV ? 12 : S.sure); // ödev süresi sabit: öğrenciler aynı koşulda çözer
 const PANEL = (() => { try { return new URLSearchParams(location.search).has('panel'); } catch { return false; } })();
 
 let order = [], pos = 0, phase = 'intro', marks = {}, shown = {}, timer = null, ticker = null, endAt = 0, left = 0, paused = false, lastDigit = SN, wake = null, ac = null;
@@ -620,6 +638,7 @@ const fmt = (n, d=1) => n.toLocaleString('tr-TR', {minimumFractionDigits:d, maxi
 function syncForm(){
  $('mode-'+S.mode).checked = true;
  const g = {1:'gap-1',1.5:'gap-15',2:'gap-2'}[S.gap] || 'gap-15'; $(g).checked = true;
+ $('sure-' + S.sure).checked = true;
  $('opt-shuffle').checked = S.shuffle; $('opt-sound').checked = S.sound; $('opt-vibe').checked = S.vibe;
  if (!('vibrate' in navigator)) $('opt-vibe').closest('.sw').hidden = true;
  const best = store.get('best:' + QUIZ.slug);
@@ -628,8 +647,10 @@ function syncForm(){
 function readForm(){
  S.mode = document.querySelector('input[name=mode]:checked').value;
  S.gap = Number(document.querySelector('input[name=gap]:checked').value);
+ S.sure = Number(document.querySelector('input[name=sure]:checked').value);
+ if (!ODEV && S.sure !== SN){ setSure(S.sure); sureYazilari(); }
  S.shuffle = $('opt-shuffle').checked; S.sound = $('opt-sound').checked; S.vibe = $('opt-vibe').checked;
- store.set('settings', ODEV ? Object.assign({}, S, {mode: ODEV.mod}) : S); // ödevde zorunlu "Oyna" kalıcı ayarı ezmesin
+ store.set('settings', ODEV ? Object.assign({}, S, {mode: ODEV.mod, sure: ODEV.sure}) : S); // ödevde zorunlu "Oyna" ve 12 sn kalıcı ayarı ezmesin
 }
 document.querySelectorAll('#intro input').forEach(el => el.addEventListener('change', readForm));
 
@@ -904,12 +925,18 @@ function selectQuiz(slug){
  document.title = QUIZ.title;
  dilli($('eyebrow'), QUIZ.eyebrow);
  dilli($('hero-top'), QUIZ.heroTop); dilli($('hero-bottom'), QUIZ.heroBottom);
- $('lead').innerHTML = QUIZ.leadHtml; $('play-hint').textContent = QUIZ.playHint;
+ $('play-hint').textContent = QUIZ.playHint;
  $('sheet-tag').textContent = QUIZ.sheetTag; $('total').textContent = Q.length;
- $('facts').replaceChildren(...QUIZ.facts.map(([n, l]) => { const d = document.createElement('div'); d.append(document.createElement('b'), document.createElement('span')); d.children[0].textContent = n; d.children[1].textContent = l; return d; }));
+ sureYazilari();
  order = []; shown = {}; marks = {};
  buildSheet(); paintSheet(); syncForm();
  if (QUIZZES.length > 1) setHash(QUIZ.slug);
+}
+// Testlerin tanıtım metni "12 saniye" der; seçilen süreyi yansıtsın
+function sureYazilari(){
+ $('lead').innerHTML = QUIZ.leadHtml.replace(/\b\d+ saniye/g, SN + ' saniye');
+ $('pick-sn').textContent = SN + ' saniye';
+ $('facts').replaceChildren(...QUIZ.facts.map(([n, l]) => { if (l === 'saniye') n = String(SN); const d = document.createElement('div'); d.append(document.createElement('b'), document.createElement('span')); d.children[0].textContent = n; d.children[1].textContent = l; return d; }));
 }
 function renderTests(){
  const ol = $('tests'); ol.replaceChildren();
@@ -944,7 +971,7 @@ function odevNot(baslik, metin, tur, tekrar){
 }
 async function odevAc(){
  app.classList.add('odev-mode'); S.mode = 'play';
- $('mode-play').closest('.field').hidden = true; $('to-tests').hidden = true;
+ $('mode-play').closest('.field').hidden = true; $('sure-field').hidden = true; $('to-tests').hidden = true;
  $('back').setAttribute('aria-label', 'Öğrenci bilgisine dön');
  $('odev-lead').hidden = true; $('who').hidden = true;
  odevNot('Ödev bilgisi alınıyor…');
@@ -959,6 +986,7 @@ async function odevAc(){
  if (!b || !b.gecerli) return b && b.hata === 'tarih'
   ? odevNot('Ödevin tarihi okunamadı', 'Öğretmeninin tablosundaki başlangıç ya da bitiş tarihi okunamadı. Öğretmenine haber ver.', 'no')
   : odevNot('Ödev bulunamadı', 'Bu ödev kodu tanınmadı. Linki öğretmeninden yeniden iste.', 'no');
+ setSure(SURELER.includes(b.sure) ? b.sure : 12); // süreyi öğretmen ödevde seçer; eski sunucu göndermezse 12
  let z = QUIZZES.find(q => q.slug === b.test_slug);
  if (!z && b.test) { z = ozelQuiz(b.test_slug, b.test, !!b.gizli); if (z && b.gizli) z.questions.forEach(q => { q.a = -1; }); if (z) QUIZZES.push(z); } // gizli: kısmi anahtar gelse de yarım anahtarlı test çıkmaz
  if (!z) return odevNot('Test bulunamadı', 'Bu ödevin testi bu sayfada yok. Öğretmenine haber ver.', 'no');
@@ -1136,10 +1164,10 @@ function testBilgi(slug){
  const z = QUIZZES.find(q => q.slug === slug);
  return z ? {ad: z.name, n: z.questions.length} : OZEL[slug] || null;
 }
-function odevMesaji(kod, slug, bitis){
+function odevMesaji(kod, slug, bitis, sure){
  const z = testBilgi(slug);
  const link = location.origin + location.pathname + '?odev=' + encodeURIComponent(kod) + '#' + slug;
- return '📚 Ödev: ' + (z ? z.ad + ' (' + z.n + ' soru, her soruda ' + SN + ' saniye)' : slug) + '\n' +
+ return '📚 Ödev: ' + (z ? z.ad + ' (' + z.n + ' soru, her soruda ' + (SURELER.includes(sure) ? sure : 12) + ' saniye)' : slug) + '\n' +
   (bitis ? '⏰ Son teslim: ' + gunSaat(Date.parse(bitis)) + '\n' : '') +
   'Linki aç, okul numaranı, adını soyadını ve sınıfını/şubeni yaz, başla.\n' + link;
 }
@@ -1176,9 +1204,9 @@ async function panelListe(){
   li.querySelector('.chip').textContent = acik ? 'Açık' : 'Süresi doldu';
   if (!acik) li.querySelector('.chip').classList.add('kapali');
   li.querySelector('strong').textContent = z ? z.ad : o.test_slug;
-  li.querySelector('.p-bilgi').textContent = (o.bitis ? 'Son teslim: ' + gunSaat(bit) : 'Süresiz') + (o.sinif ? ' · ' + o.sinif : '') + ' · Kod ' + o.kod;
+  li.querySelector('.p-bilgi').textContent = (o.bitis ? 'Son teslim: ' + gunSaat(bit) : 'Süresiz') + (o.sinif ? ' · ' + o.sinif : '') + (o.sure ? ' · ' + o.sure + ' sn' : '') + ' · Kod ' + o.kod;
   li.querySelector('.p-katilan').textContent = '👥 ' + o.katilan + ' öğrenci çözdü';
-  li.querySelector('.p-tekrar').href = waLink(odevMesaji(o.kod, o.test_slug, o.bitis));
+  li.querySelector('.p-tekrar').href = waLink(odevMesaji(o.kod, o.test_slug, o.bitis, o.sure));
   if (!acik) li.querySelector('.p-tekrar').hidden = true;
   li.querySelector('.p-sonuc').addEventListener('click', () => panelSonuc(o, li));
   ol.append(li);
@@ -1283,7 +1311,7 @@ async function panelSonuc(o, li, onceki){ // onceki: {sube, sekme} — geçersiz
  const blokOzeti = g => { const v = ozetVeri(g); return (v.lg.length ? v.cl + '/' + v.lg.length : String(v.c.length)) + ' çözdü' + v.ortYazi; };
  const eksikSatirlar = g => g.filter(s => !s.r && s.listede);
  const hatirlatMetni = (g, etiket) => '⏰ Hatırlatma: ' + ad + ' ödevini henüz yapmayanlar' + (etiket ? ' (' + etiket + ')' : '') + ':\n' +
-  eksikSatirlar(g).map(s => '• ' + s.ad).join('\n') + '\n\n' + odevMesaji(j.odev.kod, j.odev.test_slug, j.odev.bitis);
+  eksikSatirlar(g).map(s => '• ' + s.ad).join('\n') + '\n\n' + odevMesaji(j.odev.kod, j.odev.test_slug, j.odev.bitis, j.odev.sure);
  indir.addEventListener('click', () => {
   const bas = ['Numara', 'Ad Soyad', 'Şube', 'Sıra', 'Durum', 'Puan', 'Doğru', 'Yanlış', 'Boş', 'Süre', 'Teslim'].concat(sorular.map((_, i) => 'S' + (i + 1)));
   // önce şube, sonra şube içi sıra (çözmeyenler sırasız, numara sırasıyla sonda)
@@ -1406,12 +1434,14 @@ $('p-olustur').addEventListener('click', async () => {
  const hazir = QUIZZES.find(z => z.slug === slug), KOPYA_YOK = 'Bu test korumalı kopyaya çevrilemedi; ödev yine oluştu ama cevaplar sayfada görülebilir.';
  if (hazir) { try { slug = (await hazirKopya(hazir)) || (uyari = KOPYA_YOK, slug); } catch (e) { if (e.message === 'yetkisiz') { b.disabled = false; b.textContent = 'Ödevi oluştur'; return; } uyari = KOPYA_YOK; } }
  let j;
- try { j = await panelIstek('odev_ekle', {test_slug: slug, bitis: gun + ' 23:59', sinif: $('p-sinif').value}); }
+ const sure = Number($('p-sure').value);
+ try { j = await panelIstek('odev_ekle', {test_slug: slug, bitis: gun + ' 23:59', sinif: $('p-sinif').value, sure}); }
  catch (e) { if (e.message !== 'yetkisiz') $('p-err').textContent = 'Bağlantı kurulamadı, tekrar dene.'; b.disabled = false; b.textContent = 'Ödevi oluştur'; return; }
  b.disabled = false; b.textContent = 'Ödevi oluştur';
  if (!j || !j.ok) { $('p-err').textContent = j && j.hata === 'gecmis_tarih' ? 'Son teslim günü bugünden önce olamaz.' : 'Ödev oluşturulamadı, tekrar dene.'; return; }
+ if (sure !== 12 && j.sure == null) uyari = (uyari ? uyari + ' ' : '') + 'Google tarafı güncel değil: ödev 12 saniyeyle oluştu (Kod.gs yeni sürüm olarak dağıtılmalı).';
  $('p-err').textContent = uyari;
- const m = odevMesaji(j.kod, j.test_slug, j.bitis);
+ const m = odevMesaji(j.kod, j.test_slug, j.bitis, j.sure);
  $('p-mesaj').textContent = m; $('p-wa').href = waLink(m); $('p-sonuc').hidden = false;
  panelListe();
 });
